@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Store | All-In-One</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    
+    <style>
+        :root {
+            --bg: #05060f;
+            --accent: #00f2ff;
+            --red-overlay: rgba(255, 0, 0, 0.2);
+            --glass: rgba(255, 255, 255, 0.05);
+            --sidebar-w: 280px;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body, html { background: var(--bg); color: white; font-family: sans-serif; margin: 0; overflow-x: hidden; width: 100%; }
+
+        /* RED FILTER */
+        #payment-filter { position: fixed; inset: 0; background: var(--red-overlay); pointer-events: none; z-index: 5000; display: none; border: 8px solid red; }
+
+        /* HEADER */
+        header { padding: 15px 20px; background: rgba(0,0,0,0.9); display: flex; align-items: center; gap: 15px; position: sticky; top: 0; z-index: 1000; border-bottom: 1px solid var(--glass); }
+        .menu-btn { font-size: 28px; cursor: pointer; color: var(--accent); }
+        .brand { font-weight: bold; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
+
+        /* SIDEBAR */
+        #sidebar { position: fixed; left: -110%; top: 0; width: var(--sidebar-w); height: 100%; background: #0d0e1a; z-index: 9999; padding: 25px; border-right: 1px solid var(--accent); transition: 0.4s ease-in-out; }
+        #sidebar.active { left: 0; box-shadow: 20px 0 50px rgba(0,0,0,0.9); }
+        #menu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 9998; display: none; }
+        .side-item { display: block; padding: 15px; color: white; text-decoration: none; border-radius: 12px; margin-bottom: 10px; cursor: pointer; background: var(--glass); }
+
+        /* GRID */
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; padding: 15px; }
+        .card { background: var(--glass); padding: 12px; border-radius: 18px; text-align: center; border: 1px solid rgba(255,255,255,0.05); }
+        .card img { width: 100%; border-radius: 12px; aspect-ratio: 1; object-fit: cover; }
+
+        /* MODALS */
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; justify-content: center; align-items: center; z-index: 10000; padding: 20px; }
+        .modal-content { background: #111; width: 100%; max-width: 350px; padding: 25px; border-radius: 25px; border: 1px solid var(--accent); text-align: center; }
+        input { width: 100%; padding: 14px; margin: 10px 0; background: #222; border: 1px solid #444; color: white; border-radius: 10px; outline: none; }
+        
+        .btn-main { width: 100%; padding: 15px; border-radius: 10px; border: none; font-weight: bold; cursor: pointer; background: var(--accent); color: black; margin-bottom: 10px; }
+        .btn-retry { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #ffaa00; background: transparent; color: #ffaa00; font-weight: bold; cursor: pointer; font-size: 0.8rem; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="payment-filter"></div>
+<div id="menu-overlay" onclick="toggleMenu()"></div>
+
+<nav id="sidebar">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:30px;">
+        <h2 style="color:var(--accent); margin:0;">STORE MENU</h2>
+        <div style="font-size:30px; cursor:pointer;" onclick="toggleMenu()">✕</div>
+    </div>
+    <div class="side-item" onclick="showPage('store')">🏠 Home Store</div>
+    <div class="side-item" onclick="openPolicy('refund')">🔄 Refund Policy</div>
+    <div class="side-item" onclick="openPolicy('terms')">⚖️ Terms of Service</div>
+    <div class="side-item" onclick="openPolicy('privacy')">🛡️ Privacy Policy</div>
+    <div class="side-item" onclick="showPage('contact')">📞 Contact Us</div>
+</nav>
+
+<header>
+    <div class="menu-btn" onclick="toggleMenu()">☰</div>
+    <div class="brand" id="store-name">NEON STORE</div>
+</header>
+
+<div id="page-store">
+    <div id="product-grid" class="grid"></div>
+</div>
+
+<div id="page-contact" class="hidden" style="padding: 50px 20px; text-align: center;">
+    <div class="card" style="padding:30px;">
+        <h2 style="color:var(--accent)">Support</h2>
+        <p id="c-email">Email: Loading...</p>
+        <p id="c-phone">Phone: Loading...</p>
+        <button class="btn-main" onclick="showPage('store')">Back to Shop</button>
+    </div>
+</div>
+
+<div id="modal-details" class="modal">
+    <div class="modal-content">
+        <h2>Buyer Details</h2>
+        <input type="text" id="u-name" placeholder="Full Name">
+        <input type="number" id="u-phone" placeholder="WhatsApp Number">
+        <button class="btn-main" onclick="startPayment()">CONTINUE TO PAY</button>
+        <p onclick="closeModals()" style="color:grey; cursor:pointer; margin:0;">Cancel</p>
+    </div>
+</div>
+
+<div id="modal-utr" class="modal">
+    <div class="modal-content" style="border-color: red;">
+        <h2 style="color:red;">Verify Payment</h2>
+        <p style="font-size:0.8rem; color:#ccc;">Pay ₹<span id="pay-amt">0</span> & enter 12-Digit UTR:</p>
+        <input type="number" id="u-utr" placeholder="12 Digit UTR/Ref Number">
+        
+        <button class="btn-main" style="background:red; color:white;" onclick="verifyUTR()">SUBMIT & ACTIVATE</button>
+        
+        <button class="btn-retry" onclick="retryPayment()">🔄 PAYMENT NOT OPEN? RETRY</button>
+        
+        <p onclick="closeModals()" style="color:grey; cursor:pointer; font-size:0.8rem; margin-top:10px;">Cancel & Go Back</p>
+    </div>
+</div>
+
+<div id="policy-modal" class="modal">
+    <div class="modal-content">
+        <h2 id="policy-title" style="color:var(--accent)"></h2>
+        <p id="policy-body" style="font-size:0.9rem; color:#ccc; text-align:left; line-height:1.6;"></p>
+        <button class="btn-main" onclick="closeModals()">Close</button>
+    </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyAG3Uh_vcspM9P6pxAXZ8l4hMDa6rz_tkk",
+  authDomain: "datore-96fc6.firebaseapp.com",
+  databaseURL: "https://datore-96fc6-default-rtdb.firebaseio.com",
+  projectId: "datore-96fc6",
+  storageBucket: "datore-96fc6.firebasestorage.app",
+  messagingSenderId: "1018505702505",
+  appId: "1:1018505702505:web:386afc336180e2517306f8"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let selectedProd = null;
+let orderId = null;
+
+function toggleMenu() {
+    const sb = document.getElementById('sidebar');
+    const overlay = document.getElementById('menu-overlay');
+    const isActive = sb.classList.toggle('active');
+    overlay.style.display = isActive ? 'block' : 'none';
+}
+
+function initStore() {
+    db.ref('meta').on('value', s => { if(s.val()){
+        document.getElementById('store-name').innerText = s.val().brand?.name || "NEON STORE";
+        document.getElementById('c-email').innerText = "Email: " + (s.val().contact?.email || 'N/A');
+        document.getElementById('c-phone').innerText = "Phone: " + (s.val().contact?.phone || 'N/A');
+    }});
+    db.ref('products').on('value', s => {
+        const grid = document.getElementById('product-grid');
+        grid.innerHTML = '';
+        s.forEach(c => {
+            const p = c.val();
+            grid.innerHTML += `<div class="card" onclick="openBuyModal('${p.title}', '${p.discountedPrice}')"><img src="${p.imageUrl}"><h3>${p.title}</h3><b style="color:var(--accent)">₹${p.discountedPrice}</b></div>`;
+        });
+    });
+}
+
+function showPage(id) {
+    document.getElementById('page-store').classList.add('hidden');
+    document.getElementById('page-contact').classList.add('hidden');
+    document.getElementById('page-' + id).classList.remove('hidden');
+    if(document.getElementById('sidebar').classList.contains('active')) toggleMenu();
+}
+
+function openBuyModal(t, p) {
+    selectedProd = { t, p };
+    document.getElementById('modal-details').style.display = 'flex';
+}
+
+function startPayment() {
+    const n = document.getElementById('u-name').value;
+    const ph = document.getElementById('u-phone').value;
+    if(!n || ph.length < 10) return alert("Sahi details bhariye!");
+
+    orderId = "ORD" + Date.now();
+    document.getElementById('payment-filter').style.display = 'block';
+    document.getElementById('modal-details').style.display = 'none';
+    document.getElementById('pay-amt').innerText = selectedProd.p;
+    document.getElementById('modal-utr').style.display = 'flex';
+
+    // Trigger UPI
+    retryPayment();
+}
+
+// Function to Retry Payment App Launch
+function retryPayment() {
+    const upiLink = `upi://pay?pa=9769516928@fam&pn=NeonStore&am=${selectedProd.p}&cu=INR&tn=${orderId}`;
+    window.location.href = upiLink;
+}
+
+function verifyUTR() {
+    const utr = document.getElementById('u-utr').value;
+    if(utr.length !== 12) return alert("Kripya 12-digit ka UTR number dalein!");
+    db.ref('orders/' + orderId).set({
+        customer: document.getElementById('u-name').value,
+        phone: document.getElementById('u-phone').value,
+        product: selectedProd.t,
+        amount: selectedProd.p,
+        utr: utr,
+        status: "Paid",
+        time: Date.now()
+    }).then(() => {
+        alert("Payment Submitted! Admin jald hi verify karega.");
+        document.getElementById('payment-filter').style.display = 'none';
+        closeModals();
+    });
+}
+
+function openPolicy(type) {
+    toggleMenu();
+    document.getElementById('policy-title').innerText = type.toUpperCase() + " POLICY";
+    db.ref('policies/' + type).once('value', s => { document.getElementById('policy-body').innerText = s.val() || "Text not available."; });
+    document.getElementById('policy-modal').style.display = 'flex';
+}
+
+function closeModals() { 
+    document.querySelectorAll('.modal').forEach(m => m.style.display = 'none'); 
+    document.getElementById('payment-filter').style.display = 'none';
+}
+
+initStore();
+</script>
+</body>
+</html>
